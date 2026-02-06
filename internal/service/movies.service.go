@@ -9,18 +9,21 @@ import (
 
 	"github.com/Rahmans11/tickitz-service/internal/dto"
 	"github.com/Rahmans11/tickitz-service/internal/repository"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
 
 type MoviesService struct {
-	moviesRepository *repository.MoviesRepository
+	moviesRepository repository.MoviesRepo
 	redis            *redis.Client
+	db               *pgxpool.Pool
 }
 
-func NewMoviesService(moviesRepository *repository.MoviesRepository, rdb *redis.Client) *MoviesService {
+func NewMoviesService(moviesRepository repository.MoviesRepo, db *pgxpool.Pool, rdb *redis.Client) *MoviesService {
 	return &MoviesService{
 		moviesRepository: moviesRepository,
 		redis:            rdb,
+		db:               db,
 	}
 }
 
@@ -54,7 +57,7 @@ func (m MoviesService) GetUpcomingMovie(c context.Context, query dto.PageQuery) 
 		log.Println("profile cache miss")
 	}
 
-	data, err := m.moviesRepository.FindUpcomingMovie(c, offset)
+	data, err := m.moviesRepository.FindUpcomingMovie(c, m.db, offset)
 	if err != nil {
 		log.Println(err)
 		return nil, err
@@ -116,7 +119,7 @@ func (m MoviesService) GetPopularMovie(c context.Context, query dto.PageQuery) (
 		log.Println("profile cache miss")
 	}
 
-	data, err := m.moviesRepository.FindPopularMovie(c, offset)
+	data, err := m.moviesRepository.FindPopularMovie(c, m.db, offset)
 	if err != nil {
 		log.Println(err)
 		return nil, err
@@ -186,12 +189,12 @@ func (m MoviesService) GetMovieByFilter(c context.Context, query dto.MoviesQuery
 		log.Println("profile cache miss")
 	}
 
-	data, err := m.moviesRepository.FindMovieByFilter(c, genrelist, name, offset)
+	data, err := m.moviesRepository.FindMovieByFilter(c, m.db, genrelist, name, offset)
 	if err != nil {
 		log.Println(err)
 		return nil, err
 	}
-	log.Println(data)
+	//log.Println(data)
 	var response []dto.MovieByFilter
 	for _, v := range data {
 		response = append(response, dto.MovieByFilter{
@@ -245,7 +248,7 @@ func (m MoviesService) GetMovieDetail(c context.Context, param dto.MoviesParam) 
 		log.Println("profile cache miss")
 	}
 
-	data, err := m.moviesRepository.FindMovieDetail(c, id)
+	data, err := m.moviesRepository.FindMovieDetail(c, m.db, id)
 	if err != nil {
 		log.Println(err)
 		return dto.MovieDetail{}, err

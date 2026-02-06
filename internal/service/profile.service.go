@@ -5,21 +5,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"unicode"
 
 	"github.com/Rahmans11/tickitz-service/internal/dto"
+	"github.com/Rahmans11/tickitz-service/internal/err"
 	"github.com/Rahmans11/tickitz-service/internal/repository"
-	"github.com/jackc/pgx/v5"
+	"github.com/Rahmans11/tickitz-service/pkg"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
 
 type ProfileService struct {
-	profileRepository *repository.ProfileRepository
+	profileRepository repository.ProfileRepo
 	redis             *redis.Client
 	db                *pgxpool.Pool
 }
 
-func NewProfileService(profileRepository *repository.ProfileRepository, db *pgxpool.Pool, rdb *redis.Client) *ProfileService {
+func NewProfileService(profileRepository repository.ProfileRepo, db *pgxpool.Pool, rdb *redis.Client) *ProfileService {
 	return &ProfileService{
 		profileRepository: profileRepository,
 		redis:             rdb,
@@ -34,13 +36,13 @@ func (p *ProfileService) GetProfile(ctx context.Context, id int) (dto.Profile, e
 
 	if rsc.Err() == nil {
 		var result dto.Profile
-		cache, err := rsc.Bytes()
-		if err != nil {
-			log.Println(err.Error())
+		cache, e := rsc.Bytes()
+		if e != nil {
+			log.Println(e.Error())
 		} else {
-			err := json.Unmarshal(cache, &result)
-			if err != nil {
-				log.Println(err.Error())
+			e := json.Unmarshal(cache, &result)
+			if e != nil {
+				log.Println(e.Error())
 			} else {
 				return result, nil
 			}
@@ -51,9 +53,9 @@ func (p *ProfileService) GetProfile(ctx context.Context, id int) (dto.Profile, e
 		log.Println("profile cache miss")
 	}
 
-	data, err := p.profileRepository.FindProfile(ctx, id)
-	if err != nil {
-		return dto.Profile{}, err
+	data, e := p.profileRepository.FindProfile(ctx, p.db, id)
+	if e != nil {
+		return dto.Profile{}, e
 	}
 
 	response := dto.Profile{
@@ -66,9 +68,9 @@ func (p *ProfileService) GetProfile(ctx context.Context, id int) (dto.Profile, e
 		ProfilePhoto: data.ProfilePhoto,
 	}
 
-	cachestr, err := json.Marshal(response)
-	if err != nil {
-		log.Println(err.Error())
+	cachestr, e := json.Marshal(response)
+	if e != nil {
+		log.Println(e.Error())
 		log.Println("failed to marshal")
 	} else {
 		status := p.redis.Set(ctx, rkey, string(cachestr), 0)
@@ -83,21 +85,7 @@ func (p *ProfileService) GetProfile(ctx context.Context, id int) (dto.Profile, e
 
 func (p *ProfileService) UpdateProfile(ctx context.Context, data dto.EditProfile, id int) error {
 
-	tx, err := p.db.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
-	}
-
-	defer func() {
-		if r := recover(); r != nil {
-			tx.Rollback(ctx)
-			panic(r)
-		} else if err != nil {
-			tx.Rollback(ctx)
-		}
-	}()
-
-	cmd, e := p.profileRepository.EditProfile(ctx, data, id)
+	cmd, e := p.profileRepository.EditProfile(ctx, p.db, data, id)
 	if e != nil {
 		return e
 	}
@@ -118,16 +106,12 @@ func (p *ProfileService) UpdateProfile(ctx context.Context, data dto.EditProfile
 		return fmt.Errorf("No data updated")
 	}
 
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
-	}
-
 	return nil
 }
 
 func (p *ProfileService) GetPhoto(ctx context.Context, id int) (string, error) {
 
-	data, err := p.profileRepository.FindPhoto(ctx, id)
+	data, err := p.profileRepository.FindPhoto(ctx, p.db, id)
 	if err != nil {
 		return "", err
 	}
@@ -135,4 +119,87 @@ func (p *ProfileService) GetPhoto(ctx context.Context, id int) (string, error) {
 	photo := data
 
 	return photo, nil
+}
+
+func (p *ProfileService) ChangePassword(ctx context.Context, data dto.ChangePassword, id int) error {
+
+	tx, e := p.db.Begin(ctx)
+	if e != nil {
+		return fmt.Errorf("failed to begin transaction: %w", e)
+	}
+
+	defer tx.Rollback(ctx)
+
+	op, e := p.profileRepository.FindOldPassword(ctx, tx, id)
+	log.Println(data.OldPassword)
+	if e != nil {
+		return fmt.Errorf("no user fount")
+	}
+
+	hc := pkg.HashConfig{}
+
+	pw, e := hc.ComparePwdAndHash(data.OldPassword, op)
+	if e != nil {
+		return e
+	}
+
+	if !pw {
+		return err.WrongPassword
+	}
+
+	if len(data.NewPassword) < 6 {
+		return err.InvalidFormatPassword
+	}
+
+	var hasUpper, hasLower, hasDigit, hasSpecial bool
+
+	for _, char := range data.NewPassword {
+		if unicode.IsUpper(char) {
+			hasUpper = true
+		} else if unicode.IsLower(char) {
+			hasLower = true
+		} else if unicode.IsDigit(char) {
+			hasDigit = true
+		} else if unicode.IsPunct(char) || unicode.IsSymbol(char) {
+			hasSpecial = true
+		}
+	}
+
+	if !hasUpper {
+		return err.InvalidFormatPassword
+	}
+	if !hasLower {
+		return err.InvalidFormatPassword
+	}
+	if !hasDigit {
+		return err.InvalidFormatPassword
+	}
+	if !hasSpecial {
+		return err.InvalidFormatPassword
+	}
+
+	hc.UseRecommended()
+
+	hp, err := hc.GenHash(data.NewPassword)
+	if err != nil {
+		return err
+	}
+
+	data.NewPassword = hp
+
+	cmd, e := p.profileRepository.ChangePassword(ctx, tx, data.NewPassword, id)
+	log.Println(data.NewPassword)
+	if e != nil {
+		return fmt.Errorf("failed to change password")
+	}
+
+	if cmd.RowsAffected() == 0 {
+		return fmt.Errorf("No data updated")
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return nil
 }

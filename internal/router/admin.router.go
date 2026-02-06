@@ -14,8 +14,8 @@ func RegisterAdminRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client) {
 
 	adminsRouter := app.Group("/admin")
 
-	adminRepository := repository.NewAdminRepository(db)
-	adminService := service.NewAdminService(adminRepository, rdb)
+	adminRepository := repository.NewAdminRepository()
+	adminService := service.NewAdminService(adminRepository, db, rdb)
 	adminController := controller.NewAdminController(adminService)
 
 	adminsRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly("ADMIN"))

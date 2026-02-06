@@ -12,8 +12,8 @@ import (
 func RegisterMoviesRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client) {
 	movieRouter := app.Group("/movies")
 
-	moviesRepository := repository.NewMoviesRepository(db)
-	moviesService := service.NewMoviesService(moviesRepository, rdb)
+	moviesRepository := repository.NewMoviesRepository()
+	moviesService := service.NewMoviesService(moviesRepository, db, rdb)
 	moviesController := controller.NewMoviesController(moviesService)
 
 	movieRouter.GET("/", moviesController.GetMovieByFilter)

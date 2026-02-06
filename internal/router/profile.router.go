@@ -14,7 +14,7 @@ func RegisterProfilesRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client
 
 	profilesRouter := app.Group("/profile")
 
-	profileRepository := repository.NewProfileRepository(db)
+	profileRepository := repository.NewProfileRepository()
 	profileService := service.NewProfileService(profileRepository, db, rdb)
 	profileController := controller.NewProfileController(profileService)
 
@@ -22,6 +22,7 @@ func RegisterProfilesRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client
 	{
 		profilesRouter.GET("/", profileController.GetProfile)
 		profilesRouter.PATCH("/", profileController.EditProfile)
+		profilesRouter.PUT("/change-password", profileController.ChangePassword)
 	}
 
 }

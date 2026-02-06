@@ -8,18 +8,21 @@ import (
 
 	"github.com/Rahmans11/tickitz-service/internal/dto"
 	"github.com/Rahmans11/tickitz-service/internal/repository"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
 
 type AdminService struct {
-	adminRepository *repository.AdminRepository
+	adminRepository repository.AdminRepo
 	redis           *redis.Client
+	db              *pgxpool.Pool
 }
 
-func NewAdminService(adminRepository *repository.AdminRepository, rdb *redis.Client) *AdminService {
+func NewAdminService(adminRepository repository.AdminRepo, db *pgxpool.Pool, rdb *redis.Client) *AdminService {
 	return &AdminService{
 		adminRepository: adminRepository,
 		redis:           rdb,
+		db:              db,
 	}
 }
 
@@ -53,7 +56,7 @@ func (a AdminService) GetAllMovieAdmin(c context.Context, query dto.PageQuery) (
 		log.Println("profile cache miss")
 	}
 
-	data, err := a.adminRepository.AllMovieAdmin(c, offset)
+	data, err := a.adminRepository.AllMovieAdmin(c, a.db, offset)
 	if err != nil {
 		log.Println(err)
 		return nil, err

@@ -48,6 +48,6 @@ type MovieDetail struct {
 	ReleaseDate     time.Time `json:"release_date"`
 	Director        string    `json:"director"`
 	Duration        int       `json:"duration"`
-	ActorCast       string    `json:"cast_list"`
+	ActorCast       []string  `json:"cast_list"`
 	Synopsis        string    `json:"synopsis"`
 }

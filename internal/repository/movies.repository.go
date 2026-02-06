@@ -7,20 +7,26 @@ import (
 	"strings"
 
 	"github.com/Rahmans11/tickitz-service/internal/model"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type MoviesRepository struct {
-	db *pgxpool.Pool
+type MoviesRepo interface {
+	FindUpcomingMovie(c context.Context, db DBTX, offset int) ([]model.UpcomingMovie, error)
+	FindPopularMovie(c context.Context, db DBTX, offset int) ([]model.PopularMovie, error)
+	FindMovieByFilter(c context.Context, db DBTX, genrelist []string, name string, offset int) ([]model.MovieByFilter, error)
+	FindMovieDetail(c context.Context, db DBTX, id int) (model.MovieDetail, error)
 }
 
-func NewMoviesRepository(db *pgxpool.Pool) *MoviesRepository {
+type MoviesRepository struct {
+	//db *pgxpool.Pool
+}
+
+func NewMoviesRepository() *MoviesRepository {
 	return &MoviesRepository{
-		db: db,
+		//db: db,
 	}
 }
 
-func (m MoviesRepository) FindUpcomingMovie(c context.Context, offset int) ([]model.UpcomingMovie, error) {
+func (m MoviesRepository) FindUpcomingMovie(c context.Context, db DBTX, offset int) ([]model.UpcomingMovie, error) {
 
 	sqlStr := `SELECT m.id AS movie_id, m.movie_poster, m.movie_name, m.release_date, ARRAY_AGG(g.name ORDER BY g.name) AS "genres"
 				FROM movie_genres mg
@@ -30,7 +36,7 @@ func (m MoviesRepository) FindUpcomingMovie(c context.Context, offset int) ([]mo
 				GROUP BY m.id, m.movie_poster, m.movie_name, m.release_date
 				LIMIT 20 OFFSET $1`
 
-	rows, err := m.db.Query(c, sqlStr, offset)
+	rows, err := db.Query(c, sqlStr, offset)
 	if err != nil {
 		log.Println(err.Error())
 		return nil, err
@@ -51,7 +57,7 @@ func (m MoviesRepository) FindUpcomingMovie(c context.Context, offset int) ([]mo
 	return upcomingMovies, nil
 }
 
-func (m MoviesRepository) FindPopularMovie(c context.Context, offset int) ([]model.PopularMovie, error) {
+func (m MoviesRepository) FindPopularMovie(c context.Context, db DBTX, offset int) ([]model.PopularMovie, error) {
 
 	sqlStr := `SELECT m.id AS movie_id, m.movie_poster, m.movie_name, ARRAY_AGG(g.name ORDER BY g.name) AS "genres"
 				FROM movie_genres mg
@@ -61,7 +67,7 @@ func (m MoviesRepository) FindPopularMovie(c context.Context, offset int) ([]mod
 				GROUP BY m.id, m.movie_poster, m.movie_name
 				LIMIT 20 OFFSET $1`
 
-	rows, err := m.db.Query(c, sqlStr, offset)
+	rows, err := db.Query(c, sqlStr, offset)
 	if err != nil {
 		log.Println(err.Error())
 		return nil, err
@@ -81,7 +87,7 @@ func (m MoviesRepository) FindPopularMovie(c context.Context, offset int) ([]mod
 	return popularMovies, nil
 }
 
-func (m MoviesRepository) FindMovieByFilter(c context.Context, genrelist []string, name string, offset int) ([]model.MovieByFilter, error) {
+func (m MoviesRepository) FindMovieByFilter(c context.Context, db DBTX, genrelist []string, name string, offset int) ([]model.MovieByFilter, error) {
 
 	check := make(map[string]bool)
 
@@ -110,10 +116,9 @@ func (m MoviesRepository) FindMovieByFilter(c context.Context, genrelist []strin
 	`)
 
 	if len(genres) > 0 {
-		genrefilter := fmt.Sprintf("WHERE $%d::text[] @> ARRAY[LOWER(g.name)]", paramIndex)
+		sqlStr.WriteString(fmt.Sprintf("WHERE $%d::text[] @> ARRAY[LOWER(g.name)]", paramIndex))
 		args = append(args, genres)
 		paramIndex++
-		sqlStr.WriteString(genrefilter)
 	}
 
 	sqlStr.WriteString(`
@@ -122,15 +127,14 @@ func (m MoviesRepository) FindMovieByFilter(c context.Context, genrelist []strin
 	`)
 
 	sqlStr.WriteString(`
-	SELECT fbg.movie_id, fbg.movie_poster, fbg.movie_name, STRING_AGG(fbg.genre, ', ')
+	SELECT fbg.movie_id, fbg.movie_poster, fbg.movie_name, ARRAY_AGG(fbg.genre ORDER BY fbg.genre)
 	FROM filter_by_genre fbg
 	`)
 
 	if name != "" {
-		namefilter := fmt.Sprintf("WHERE LOWER(fbg.movie_name) LIKE '%%' || $%d || '%%'", paramIndex)
+		sqlStr.WriteString(fmt.Sprintf("WHERE LOWER(fbg.movie_name) LIKE '%%' || $%d || '%%'", paramIndex))
 		args = append(args, name)
 		paramIndex++
-		sqlStr.WriteString(namefilter)
 	}
 
 	sqlStr.WriteString(`
@@ -138,23 +142,23 @@ func (m MoviesRepository) FindMovieByFilter(c context.Context, genrelist []strin
 	`)
 
 	if len(genres) > 0 {
-		havingfilter := fmt.Sprintf("HAVING COUNT(fbg.genre) = %d", len(genres))
-		sqlStr.WriteString(havingfilter)
+		sqlStr.WriteString(fmt.Sprintf("HAVING COUNT(fbg.genre) = %d", len(genres)))
 	}
 
-	offsetfilter := fmt.Sprintf(`
-	LIMIT 20 OFFSET $%d`, paramIndex)
-	sqlStr.WriteString(offsetfilter)
+	sqlStr.WriteString(fmt.Sprintf(`
+	LIMIT 20 OFFSET $%d`, paramIndex))
 	args = append(args, offset)
 	paramIndex++
 
-	//log.Println(sqlStr.String())
-	rows, err := m.db.Query(c, sqlStr.String(), args...)
+	log.Println(sqlStr.String())
+	rows, err := db.Query(c, sqlStr.String(), args...)
 	if err != nil {
 		log.Println(err.Error())
 		return nil, err
 	}
+
 	defer rows.Close()
+
 	var moviesByFilter []model.MovieByFilter
 	for rows.Next() {
 		var movieByFilter model.MovieByFilter
@@ -170,26 +174,28 @@ func (m MoviesRepository) FindMovieByFilter(c context.Context, genrelist []strin
 	return moviesByFilter, nil
 }
 
-func (m MoviesRepository) FindMovieDetail(c context.Context, id int) (model.MovieDetail, error) {
+func (m MoviesRepository) FindMovieDetail(c context.Context, db DBTX, id int) (model.MovieDetail, error) {
 	movieDetail := model.MovieDetail{}
 
-	sqlStr := `	SELECT m.id, m.movie_background, m.movie_poster, m.movie_name,
-				ARRAY_AGG(g.name ORDER BY g.name) AS "genres",
-				m.release_date, d.first_name || ' ' || d.last_name AS director, m.duration ,
-				STRING_AGG(DISTINCT a.first_name || ' ' || a.last_name, ', ') AS cast_list,
-				m.synopsis
-				FROM movies m
-				JOIN directors d ON m.director_id = d.id
-				JOIN movie_genres mg ON m.id = mg.movie_id
-				JOIN genres g ON mg.genre_id = g.id
-				JOIN actor_cast ac ON m.id = ac.movie_id
-				JOIN actors a ON ac.actor_id = a.id
-				WHERE m.id = $1
-				GROUP BY m.id, m.movie_background, m.movie_poster, m.movie_name, m.duration, 
-				m.synopsis, d.first_name, d.last_name, m.release_date
-				`
+	sqlStr :=
+		`	
+	SELECT m.id, m.movie_background, m.movie_poster, m.movie_name,
+	ARRAY_AGG(g.name ORDER BY g.name) AS "genres",
+	m.release_date, d.first_name || ' ' || d.last_name AS director, m.duration ,
+	ARRAY_AGG(DISTINCT(a.first_name || ' ' || a.last_name)) AS cast_list,
+	m.synopsis
+	FROM movies m
+	JOIN directors d ON m.director_id = d.id
+	JOIN movie_genres mg ON m.id = mg.movie_id
+	JOIN genres g ON mg.genre_id = g.id
+	JOIN actor_cast ac ON m.id = ac.movie_id
+	JOIN actors a ON ac.actor_id = a.id
+	WHERE m.id = $1
+	GROUP BY m.id, m.movie_background, m.movie_poster, m.movie_name, m.duration, 
+	m.synopsis, d.first_name, d.last_name, m.release_date
+	`
 
-	err := m.db.QueryRow(c, sqlStr, id).Scan(&movieDetail.MovieId, &movieDetail.MovieBackground, &movieDetail.MoviePoster,
+	err := db.QueryRow(c, sqlStr, id).Scan(&movieDetail.MovieId, &movieDetail.MovieBackground, &movieDetail.MoviePoster,
 		&movieDetail.MovieName, &movieDetail.Genres, &movieDetail.ReleaseDate, &movieDetail.Director, &movieDetail.Duration, &movieDetail.ActorCast, &movieDetail.Synopsis)
 	if err != nil {
 		log.Println(err.Error())

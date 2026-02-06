@@ -107,9 +107,9 @@ func (m MoviesController) GetPopularMovie(c *gin.Context) {
 // @Description  Get Movie by search & filter
 // @Tags         movies
 // @Produce      json
-// @Param title query string false "title"
-// @Param        genre	query	[]string	false "Movie genre(s)" collectionFormat(multi)
-// @Param page query int false "page"
+// @Param		 title query	string 			false "title"
+// @Param        genre query	[]string		false "Movie genre(s)" collectionFormat(multi)
+// @Param 		 page  query	int				false "page"
 // @Success      200  {object}  dto.Response
 // @Failure      400  {object}  dto.Response
 // @Failure      500  {object}  dto.Response

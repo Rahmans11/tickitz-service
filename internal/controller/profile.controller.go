@@ -192,3 +192,77 @@ func (p ProfileController) EditProfile(c *gin.Context) {
 		Success: true,
 	})
 }
+
+// @Summary      Change Password
+// @Description  Put Password
+// @Security	BearerAuth
+// @Tags         Profile
+// @Produce      json
+// @Param	data body dto.ChangePassword true "data to change password"
+// @Success      200  {object}  dto.Response
+// @Failure      400  {object}  dto.Response
+// @Failure      401  {object}  dto.Response
+// @Failure      403  {object}  dto.Response
+// @Failure      500  {object}  dto.Response
+// @Router       /profile/change-password [put]
+func (p ProfileController) ChangePassword(c *gin.Context) {
+
+	var data dto.ChangePassword
+	if e := c.ShouldBindJSON(&data); e != nil {
+		log.Println(e)
+		log.Println("eror jir")
+		c.JSON(http.StatusInternalServerError, dto.Response{
+			Msg:     "Internal Server Error",
+			Success: false,
+			Error:   "internal server error",
+			Data:    []any{},
+		})
+		return
+	}
+
+	token, _ := c.Get("token")
+	accessToken, _ := token.(pkg.JWTClaims)
+
+	if e := p.profileService.ChangePassword(c.Request.Context(), data, accessToken.Id); e != nil {
+		log.Println(e.Error())
+		if errors.Is(e, err.ErrNoRowsUpdated) {
+			c.JSON(http.StatusBadRequest, dto.Response{
+				Msg:     e.Error(),
+				Success: false,
+				Error:   "Bad Request",
+				Data:    []any{},
+			})
+			return
+		}
+		if errors.Is(e, err.WrongPassword) {
+			c.JSON(http.StatusBadRequest, dto.Response{
+				Msg:     e.Error(),
+				Success: false,
+				Error:   "Bad Request",
+				Data:    []any{},
+			})
+			return
+		}
+		if errors.Is(e, err.InvalidFormatPassword) {
+			c.JSON(http.StatusBadRequest, dto.Response{
+				Msg:     e.Error(),
+				Success: false,
+				Error:   "Bad Request",
+				Data:    []any{},
+			})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, dto.Response{
+			Msg:     "Internal Server Error",
+			Success: false,
+			Error:   "internal server error",
+			Data:    []any{},
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.Response{
+		Msg:     "OK",
+		Success: true,
+	})
+}

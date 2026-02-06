@@ -6,7 +6,9 @@ import (
 	"net/http"
 
 	"github.com/Rahmans11/tickitz-service/internal/dto"
+	"github.com/Rahmans11/tickitz-service/internal/err"
 	"github.com/Rahmans11/tickitz-service/internal/service"
+	"github.com/Rahmans11/tickitz-service/pkg"
 	"github.com/gin-gonic/gin"
 )
 
@@ -31,7 +33,7 @@ func NewAuthController(authService *service.AuthService) *AuthController {
 // @Router       /auth/ [post]
 func (a AuthController) Login(c *gin.Context) {
 	var loginData dto.AuthRequest
-	if err := c.ShouldBindJSON(&loginData); err != nil {
+	if e := c.ShouldBindJSON(&loginData); e != nil {
 		c.JSON(http.StatusInternalServerError, dto.Response{
 			Msg:     "Internal server error",
 			Success: false,
@@ -41,9 +43,9 @@ func (a AuthController) Login(c *gin.Context) {
 		return
 	}
 
-	data, err := a.authService.Login(c, loginData)
-	if err != nil {
-		log.Println(err.Error())
+	data, e := a.authService.Login(c, loginData)
+	if e != nil {
+		log.Println(e.Error())
 		c.JSON(http.StatusBadRequest, dto.Response{
 			Msg:     "Bad request",
 			Success: false,
@@ -71,7 +73,7 @@ func (a AuthController) Login(c *gin.Context) {
 // @Router       /auth/register/ [post]
 func (a AuthController) Register(c *gin.Context) {
 	var newUser dto.AuthRequest
-	if err := c.ShouldBindJSON(&newUser); err != nil {
+	if e := c.ShouldBindJSON(&newUser); e != nil {
 		c.JSON(http.StatusInternalServerError, dto.Response{
 			Msg:     "Internal Server Error",
 			Success: false,
@@ -81,31 +83,31 @@ func (a AuthController) Register(c *gin.Context) {
 		return
 	}
 
-	data, err := a.authService.Register(c.Request.Context(), newUser)
-	if err != nil {
-		if errors.Is(err, service.ExistingEmail) {
+	data, e := a.authService.Register(c.Request.Context(), newUser)
+	if e != nil {
+		if errors.Is(e, err.ExistingEmail) {
 			c.JSON(http.StatusBadRequest, dto.Response{
-				Msg:     "Bad Request",
+				Msg:     e.Error(),
 				Success: false,
-				Error:   err.Error(),
+				Error:   "Bad Request",
 				Data:    []any{},
 			})
 			return
 		}
-		if errors.Is(err, service.InvalidFormatEmail) {
+		if errors.Is(e, err.InvalidFormatEmail) {
 			c.JSON(http.StatusBadRequest, dto.Response{
-				Msg:     "Bad Request",
+				Msg:     e.Error(),
 				Success: false,
-				Error:   err.Error(),
+				Error:   "Bad Request",
 				Data:    []any{},
 			})
 			return
 		}
-		if errors.Is(err, service.InvalidFormatPassword) {
+		if errors.Is(e, err.InvalidFormatPassword) {
 			c.JSON(http.StatusBadRequest, dto.Response{
-				Msg:     "Bad Request",
+				Msg:     e.Error(),
 				Success: false,
-				Error:   err.Error(),
+				Error:   "Bad Request",
 				Data:    []any{},
 			})
 			return
@@ -123,5 +125,42 @@ func (a AuthController) Register(c *gin.Context) {
 		Msg:     "Register Success",
 		Success: true,
 		Data:    []any{data},
+	})
+}
+
+// @Summary      Logout
+// @Description  Post Logout
+// @Security	BearerAuth
+// @Tags         auth
+// @Produce      json
+// @Success      200  {object}  dto.Response
+// @Failure      400  {object}  dto.Response
+// @Failure      401  {object}  dto.Response
+// @Failure      403  {object}  dto.Response
+// @Failure      500  {object}  dto.Response
+// @Router       /auth/logout [post]
+func (a AuthController) Logout(c *gin.Context) {
+
+	token, _ := c.Get("token")
+	accessToken, _ := token.(pkg.JWTClaims)
+
+	log.Println(accessToken.ExpiresAt)
+	log.Println(accessToken.ExpiresAt.Time)
+	test := accessToken.ExpiresAt.IsZero()
+	log.Println(test)
+	err := a.authService.Logout(c.Request.Context(), accessToken.Id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, dto.Response{
+			Msg:     "Internal server error",
+			Success: false,
+			Error:   "Internal server error",
+			Data:    []any{},
+		})
+		return
+	}
+	c.JSON(http.StatusOK, dto.Response{
+		Msg:     "OK",
+		Success: true,
+		Data:    []any{},
 	})
 }

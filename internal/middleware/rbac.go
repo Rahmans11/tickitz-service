@@ -1,14 +1,17 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/Rahmans11/tickitz-service/internal/dto"
 	"github.com/Rahmans11/tickitz-service/pkg"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
-func RecognizedOnly(role string) gin.HandlerFunc {
+func RecognizedOnly(role ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, isExist := c.Get("token")
 		// log.Println("test")
@@ -35,7 +38,18 @@ func RecognizedOnly(role string) gin.HandlerFunc {
 			})
 			return
 		}
-		if accessToken.Role != role {
+
+		// isAllowed := false
+		// for _, role := range role {
+		//     if accessToken.Role == role {
+		//         isAllowed = true
+		//         break
+		//     }
+		// }
+
+		isAllowed := slices.Contains(role, accessToken.Role)
+
+		if !isAllowed {
 			c.AbortWithStatusJSON(http.StatusForbidden, dto.Response{
 				Msg:     "Forbidden Access",
 				Success: false,
@@ -44,6 +58,30 @@ func RecognizedOnly(role string) gin.HandlerFunc {
 			})
 			return
 		}
+
+		var rdb redis.Client
+		rkey := fmt.Sprintf("rahman:tickitz:whitelist-token:%s", accessToken.ID)
+		_, err := rdb.Get(c, rkey).Result()
+
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, dto.Response{
+				Msg:     "Unauthorized Access",
+				Success: false,
+				Data:    []any{},
+				Error:   "Access Denied",
+			})
+			return
+		}
+
+		// if accessToken.Role != role {
+		// 	c.AbortWithStatusJSON(http.StatusForbidden, dto.Response{
+		// 		Msg:     "Forbidden Access",
+		// 		Success: false,
+		// 		Data:    []any{},
+		// 		Error:   "Access Denied",
+		// 	})
+		// 	return
+		// }
 		c.Next()
 	}
 }

@@ -33,6 +33,6 @@ type MovieDetail struct {
 	Genres          []string  `db:"genres"`
 	Director        string    `db:"director"`
 	Duration        int       `db:"duration"`
-	ActorCast       string    `db:"cast_list"`
+	ActorCast       []string  `db:"cast_list"`
 	Synopsis        string    `db:"synopsis"`
 }

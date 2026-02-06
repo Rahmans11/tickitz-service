@@ -5,20 +5,23 @@ import (
 	"log"
 
 	"github.com/Rahmans11/tickitz-service/internal/model"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type AdminRepository struct {
-	db *pgxpool.Pool
+type AdminRepo interface {
+	AllMovieAdmin(c context.Context, db DBTX, offset int) ([]model.AllMovieAdmin, error)
 }
 
-func NewAdminRepository(db *pgxpool.Pool) *AdminRepository {
+type AdminRepository struct {
+	//db *pgxpool.Pool
+}
+
+func NewAdminRepository() *AdminRepository {
 	return &AdminRepository{
-		db: db,
+		//db: db,
 	}
 }
 
-func (a AdminRepository) AllMovieAdmin(c context.Context, offset int) ([]model.AllMovieAdmin, error) {
+func (a AdminRepository) AllMovieAdmin(c context.Context, db DBTX, offset int) ([]model.AllMovieAdmin, error) {
 
 	sqlStr := `
 	SELECT m.id, m.movie_poster AS thumbnail, m.movie_name, ARRAY_AGG(g.name ORDER BY g.name) AS "genres", m.release_date, m.duration
@@ -28,7 +31,7 @@ func (a AdminRepository) AllMovieAdmin(c context.Context, offset int) ([]model.A
 	GROUP BY m.id, m.movie_poster, m.movie_name, m.release_date, m.duration
 	LIMIT 5 OFFSET $1`
 
-	rows, err := a.db.Query(c, sqlStr, offset)
+	rows, err := db.Query(c, sqlStr, offset)
 	if err != nil {
 		log.Println(err.Error())
 		return nil, err

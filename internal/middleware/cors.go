@@ -11,6 +11,7 @@ import (
 
 func CORSMiddleware(c *gin.Context) {
 	defer c.Next()
+
 	// Allowed Origin
 	whiteListOrigin := []string{"http://localhost:5500", "http://localhost:5173"}
 	origin := c.GetHeader("Origin")
@@ -20,7 +21,7 @@ func CORSMiddleware(c *gin.Context) {
 		log.Printf("Origin is not in the Whitelist: %s", origin)
 	}
 	// Allowed Header
-	allowedHeaders := []string{"x-who-am-i", "Content-Type", "Authorization"}
+	allowedHeaders := []string{"x-who-am-i", "Content-Type", "Authorization", "Origin"}
 	c.Header("Access-Control-Allow-Headers", strings.Join(allowedHeaders, ", "))
 	// Allowed Methods
 	allowedMethod := []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete, http.MethodOptions, http.MethodHead}

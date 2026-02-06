@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/Rahmans11/tickitz-service/internal/config"
+	"github.com/Rahmans11/tickitz-service/internal/middleware"
 	"github.com/Rahmans11/tickitz-service/internal/router"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -36,6 +37,8 @@ func main() {
 	defer rdb.Close()
 
 	app := gin.Default()
+
+	app.Use(middleware.CORSMiddleware)
 
 	router.Init(app, db, rdb)
 
