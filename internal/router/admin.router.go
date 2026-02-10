@@ -18,7 +18,7 @@ func RegisterAdminRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client) {
 	adminService := service.NewAdminService(adminRepository, db, rdb)
 	adminController := controller.NewAdminController(adminService)
 
-	adminsRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly("ADMIN"))
+	adminsRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly(rdb, "ADMIN"))
 	{
 		adminsRouter.GET("/allmovie", adminController.GetAllMovieAdmin)
 	}

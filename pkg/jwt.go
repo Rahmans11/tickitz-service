@@ -19,7 +19,7 @@ func NewJWTClaims(id int, role string) *JWTClaims {
 		Id:   id,
 		Role: role,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour * 5)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour * 24)),
 			Issuer:    os.Getenv("JWT_ISSUER"),
 		},
 	}

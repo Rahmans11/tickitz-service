@@ -197,9 +197,45 @@ func (p *ProfileService) ChangePassword(ctx context.Context, data dto.ChangePass
 		return fmt.Errorf("No data updated")
 	}
 
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
+	if e = tx.Commit(ctx); e != nil {
+		return fmt.Errorf("failed to commit transaction: %w", e)
 	}
 
 	return nil
+}
+
+func (p *ProfileService) OrderHistory(ctx context.Context, userId int, query dto.PageQuery) ([]dto.OrderResponse, error) {
+	if query.Page == 0 {
+		query.Page = 1
+	}
+
+	offset := (query.Page - 1) * 20
+
+	result, e := p.profileRepository.OrderHistory(ctx, p.db, userId, offset)
+	if e != nil {
+		return nil, e
+	}
+
+	var response []dto.OrderResponse
+	for _, v := range result {
+		response = append(response, dto.OrderResponse{
+			OrderId:    v.OrderId,
+			ScheduleId: v.ScheduleId,
+			UserId:     v.UserId,
+			MovieId:    v.MovieId,
+			MovieName:  v.MovieName,
+			Genres:     v.Genres,
+			Date:       v.Date,
+			Time:       v.Time,
+			CinemaId:   v.CinemaId,
+			Cinema:     v.Cinema,
+			Status:     v.Status,
+			Location:   v.Location,
+			TotalSeat:  v.TotalSeat,
+			SeatList:   v.SeatList,
+			TotalPrice: v.TotalPrice,
+		})
+	}
+
+	return response, nil
 }

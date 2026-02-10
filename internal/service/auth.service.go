@@ -2,11 +2,11 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/Rahmans11/tickitz-service/internal/dto"
@@ -39,8 +39,6 @@ func (a AuthService) Login(c context.Context, loginData dto.AuthRequest) (dto.Au
 	}
 
 	hp := data.Password
-	// log.Printf(`login pass: %v`, loginData.Password)
-	// log.Printf(`db pass: %v`, hp)
 
 	if len(hp) == 0 {
 		return dto.AuthResponse{}, errors.New("email or password is wrong")
@@ -69,51 +67,25 @@ func (a AuthService) Login(c context.Context, loginData dto.AuthRequest) (dto.Au
 	response.Token = token
 
 	rkey := fmt.Sprintf("rahman:tickitz:whitelist-token:%d", data.Id)
-	rsc := a.redis.Get(c, rkey)
 
-	if rsc.Err() == nil {
-		var result dto.AuthResponse
-		cache, e := rsc.Bytes()
-		if e != nil {
-			log.Println(e.Error())
-		} else {
-			e := json.Unmarshal(cache, &result)
-			if e != nil {
-				log.Println(e.Error())
-			} else {
-				return result, nil
-			}
-		}
-	}
-
-	if rsc.Err() == redis.Nil {
-		log.Println("profile cache miss")
-	}
-
-	cachestr, e := json.Marshal(token)
-	if e != nil {
-		log.Println(e.Error())
-		log.Println("failed to marshal")
-	} else {
-		status := a.redis.Set(c, rkey, string(cachestr), 0)
-		if status.Err() != nil {
-			log.Println("caching failed")
-			log.Println(status.Err().Error())
-		}
+	status := a.redis.Set(c, rkey, token, time.Hour*24)
+	if status.Err() != nil {
+		log.Println("caching failed")
+		log.Println(status.Err().Error())
 	}
 
 	return response, nil
 }
 
 func (a AuthService) Register(c context.Context, newUser dto.AuthRequest) (dto.AuthResponse, error) {
-	// //log.Printf(`service %v`, newUser)
+
 	exists, e := a.authRepository.CheckExistingEmail(c, a.db, newUser.Email)
 	if e != nil {
-		//log.Printf(`eor 1 %v`, newUser)
+
 		return dto.AuthResponse{}, e
 	}
 	if exists {
-		//log.Printf(`eor2 %v`, newUser)
+
 		return dto.AuthResponse{}, err.ExistingEmail
 	}
 
@@ -177,7 +149,6 @@ func (a AuthService) Register(c context.Context, newUser dto.AuthRequest) (dto.A
 		return dto.AuthResponse{}, err.InvalidFormatPassword
 	}
 
-	//log.Printf(`otw hash%v`, newUser)
 	hc := pkg.HashConfig{}
 	hc.UseRecommended()
 
@@ -188,7 +159,6 @@ func (a AuthService) Register(c context.Context, newUser dto.AuthRequest) (dto.A
 
 	newUser.Password = hp
 
-	//log.Printf(`otw insert%v`, newUser)
 	data, e := a.authRepository.InsertToUsers(c, a.db, newUser)
 	if e != nil {
 		return dto.AuthResponse{}, e
@@ -205,40 +175,12 @@ func (a AuthService) Register(c context.Context, newUser dto.AuthRequest) (dto.A
 		return dto.AuthResponse{}, err.FailedGenerateToken
 	}
 
-	response.Token = token
-
 	rkey := fmt.Sprintf("rahman:tickitz:whitelist-token:%d", data.Id)
-	rsc := a.redis.Get(c, rkey)
 
-	if rsc.Err() == nil {
-		var result dto.AuthResponse
-		cache, e := rsc.Bytes()
-		if e != nil {
-			log.Println(e.Error())
-		} else {
-			e := json.Unmarshal(cache, &result)
-			if e != nil {
-				log.Println(e.Error())
-			} else {
-				return result, nil
-			}
-		}
-	}
-
-	if rsc.Err() == redis.Nil {
-		log.Println("profile cache miss")
-	}
-
-	cachestr, e := json.Marshal(token)
-	if e != nil {
-		log.Println(e.Error())
-		log.Println("failed to marshal")
-	} else {
-		status := a.redis.Set(c, rkey, string(cachestr), 0)
-		if status.Err() != nil {
-			log.Println("caching failed")
-			log.Println(status.Err().Error())
-		}
+	status := a.redis.Set(c, rkey, token, time.Hour*24)
+	if status.Err() != nil {
+		log.Println("caching failed")
+		log.Println(status.Err().Error())
 	}
 
 	return response, nil

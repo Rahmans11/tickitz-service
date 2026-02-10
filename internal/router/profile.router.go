@@ -18,11 +18,12 @@ func RegisterProfilesRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client
 	profileService := service.NewProfileService(profileRepository, db, rdb)
 	profileController := controller.NewProfileController(profileService)
 
-	profilesRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly("USER"))
+	profilesRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly(rdb, "USER"))
 	{
 		profilesRouter.GET("/", profileController.GetProfile)
 		profilesRouter.PATCH("/", profileController.EditProfile)
 		profilesRouter.PUT("/change-password", profileController.ChangePassword)
+		profilesRouter.GET("/order-history/", profileController.OrderHistory)
 	}
 
 }

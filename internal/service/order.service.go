@@ -2,9 +2,9 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/Rahmans11/tickitz-service/internal/dto"
-	"github.com/Rahmans11/tickitz-service/internal/err"
 	"github.com/Rahmans11/tickitz-service/internal/repository"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -25,10 +25,6 @@ func NewOrderService(OrderRepository repository.OrderRepo, db *pgxpool.Pool, rdb
 }
 
 func (o *OrderService) GetSchedule(ctx context.Context, filter dto.ScheduleFilter) ([]dto.Schedule, error) {
-
-	if filter.MovieId <= 0 {
-		return []dto.Schedule{}, err.MissingParameter
-	}
 
 	if filter.Page == 0 {
 		filter.Page = 1
@@ -77,10 +73,6 @@ func (o *OrderService) GetSeat(ctx context.Context) ([]dto.Seats, error) {
 
 func (o *OrderService) GetSoldSeat(ctx context.Context, query dto.SoldSeatFilter) ([]dto.SoldSeats, error) {
 
-	if query.ScheduleId <= 0 {
-		return []dto.SoldSeats{}, err.MissingParameter
-	}
-
 	data, e := o.orderRepository.FindSoldSeats(ctx, o.db, query.ScheduleId)
 	if e != nil {
 		return nil, e
@@ -101,4 +93,104 @@ func (o *OrderService) GetSoldSeat(ctx context.Context, query dto.SoldSeatFilter
 	}
 
 	return response, nil
+}
+
+func (o *OrderService) CreateOrder(ctx context.Context, query dto.OrderRequest, userId int) (dto.OrderResponse, error) {
+
+	tx, e := o.db.Begin(ctx)
+	if e != nil {
+		return dto.OrderResponse{}, fmt.Errorf("failed to begin transaction: %w", e)
+	}
+
+	defer func() {
+		if p := recover(); p != nil {
+			tx.Rollback(ctx)
+			panic(p)
+		}
+	}()
+
+	orderId, e := o.orderRepository.InsertPersonalInfo(ctx, tx, query, userId)
+	if e != nil {
+		tx.Rollback(ctx)
+		return dto.OrderResponse{}, e
+	}
+
+	cmd, e := o.orderRepository.InsertSeatOrder(ctx, tx, query, orderId)
+	if e != nil {
+		tx.Rollback(ctx)
+		return dto.OrderResponse{}, fmt.Errorf("wrong seat id")
+	}
+
+	if cmd.RowsAffected() == 0 {
+		return dto.OrderResponse{}, fmt.Errorf("No data updated")
+	}
+
+	cmd, e = o.orderRepository.CountTotalPrice(ctx, tx, orderId)
+	if e != nil {
+		tx.Rollback(ctx)
+		return dto.OrderResponse{}, e
+	}
+
+	if cmd.RowsAffected() == 0 {
+		tx.Rollback(ctx)
+		return dto.OrderResponse{}, fmt.Errorf("No data updated")
+	}
+
+	result, e := o.orderRepository.ShowOrder(ctx, tx, orderId)
+	if e != nil {
+		tx.Rollback(ctx)
+		return dto.OrderResponse{}, e
+	}
+
+	if e = tx.Commit(ctx); e != nil {
+		return dto.OrderResponse{}, fmt.Errorf("failed to commit transaction: %w", e)
+	}
+
+	response := dto.OrderResponse{
+		OrderId:    result.OrderId,
+		ScheduleId: result.ScheduleId,
+		UserId:     result.UserId,
+		MovieId:    result.MovieId,
+		MovieName:  result.MovieName,
+		Date:       result.Date,
+		Time:       result.Time,
+		Genres:     result.Genres,
+		CinemaId:   result.CinemaId,
+		Cinema:     result.Cinema,
+		Location:   result.Location,
+		TotalSeat:  result.TotalSeat,
+		SeatList:   result.SeatList,
+		TotalPrice: result.TotalPrice,
+		Status:     result.Status,
+	}
+
+	return response, nil
+}
+
+func (o *OrderService) UpdatePayment(ctx context.Context, userId, orderId, paymentId int) error {
+
+	cmd, e := o.orderRepository.UpdatePayment(ctx, o.db, userId, orderId, paymentId)
+	if e != nil {
+		return fmt.Errorf("wrong order id")
+	}
+
+	if cmd.RowsAffected() == 0 {
+		return fmt.Errorf("No data updated")
+	}
+
+	return nil
+}
+
+func (o *OrderService) CancelOrder(ctx context.Context, userId, orderId int) error {
+
+	cmd, e := o.orderRepository.CancelOrder(ctx, o.db, userId, orderId)
+	if e != nil {
+		return fmt.Errorf("wrong order id")
+	}
+
+	if cmd.RowsAffected() == 0 {
+		return fmt.Errorf("No data updated")
+	}
+
+	return nil
 }

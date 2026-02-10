@@ -118,7 +118,7 @@ paths:
       tags:
       - auth
   /auth/logout:
-    post:
+    delete:
       description: Post Logout
       produces:
       - application/json
@@ -289,6 +289,107 @@ paths:
       summary: Upcoming Movie
       tags:
       - movies
+  /order/:
+    post:
+      description: Create an Order
+      parameters:
+      - description: Schedule Id
+        in: formData
+        name: schedule_id
+        required: true
+        type: integer
+      - description: Name who pay order
+        in: formData
+        name: payer_name
+        required: true
+        type: string
+      - description: email who pay order
+        in: formData
+        name: payer_email
+        required: true
+        type: string
+      - description: phone number who pay order
+        in: formData
+        name: payer_phone
+        required: true
+        type: string
+      - description: method to pay order
+        in: formData
+        name: payment_method_id
+        type: integer
+      - collectionFormat: multi
+        description: List of Seat IDs
+        in: formData
+        items:
+          type: integer
+        name: seat_id
+        required: true
+        type: array
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.Response'
+      security:
+      - BearerAuth: []
+      summary: Create Order
+      tags:
+      - order
+  /order/cancel:
+    put:
+      description: Cancel an Order
+      parameters:
+      - description: data to cancel order
+        in: formData
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.Response'
+      security:
+      - BearerAuth: []
+      summary: Cancel Order
+      tags:
+      - order
   /order/schedule/:
     get:
       description: Get Schedule
@@ -407,6 +508,48 @@ paths:
       summary: Find Sold Seat
       tags:
       - order
+  /order/update-payment:
+    put:
+      description: Update Payment
+      parameters:
+      - description: data to update payment
+        in: formData
+        name: id
+        required: true
+        type: integer
+      - description: data to update payment
+        in: formData
+        name: payment_method_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.Response'
+      security:
+      - BearerAuth: []
+      summary: Update Payment
+      tags:
+      - order
   /profile/:
     get:
       description: Get Profile
@@ -523,6 +666,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Change Password
+      tags:
+      - Profile
+  /profile/order-history/:
+    get:
+      description: Order History
+      parameters:
+      - in: query
+        name: page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.Response'
+      security:
+      - BearerAuth: []
+      summary: Order History
       tags:
       - Profile
 securityDefinitions:

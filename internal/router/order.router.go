@@ -18,17 +18,18 @@ func RegisterOrdersRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client) 
 	orderService := service.NewOrderService(orderRepository, db, rdb)
 	orderController := controller.NewOrderController(orderService)
 
-	ordersRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly("USER", "ADMIN"))
+	ordersRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly(rdb, "USER"))
+	{
+		ordersRouter.POST("/", orderController.CreateOrder)
+		ordersRouter.PUT("/update-payment", orderController.UpdatePayment)
+		ordersRouter.PUT("/cancel", orderController.CancelOrder)
+	}
+
+	ordersRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly(rdb, "USER", "ADMIN"))
 	{
 		ordersRouter.GET("/schedule/", orderController.GetSchedule)
 		ordersRouter.GET("/seat/", orderController.GetSeat)
 		ordersRouter.GET("/seat/sold/", orderController.GetSoldSeat)
 	}
 
-	// ordersRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly("USER"))
-	// {
-	// 	ordersRouter.GET("/schedule/", orderController.GetSchedule)
-	// 	ordersRouter.GET("/seat/", orderController.GetSeat)
-	// 	ordersRouter.GET("/seat/sold/", orderController.GetSeat)
-	// }
 }

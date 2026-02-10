@@ -20,8 +20,8 @@ func RegisterAuthRouter(app *gin.Engine, db *pgxpool.Pool, rdb *redis.Client) {
 	authRouter.POST("/", authController.Login)
 	authRouter.POST("/register", authController.Register)
 
-	authRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly("USER", "ADMIN"))
+	authRouter.Use(middleware.VerifyJWT, middleware.RecognizedOnly(rdb, "USER", "ADMIN"))
 	{
-		authRouter.POST("/logout", authController.Logout)
+		authRouter.DELETE("/logout", authController.Logout)
 	}
 }

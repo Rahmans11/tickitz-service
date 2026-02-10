@@ -138,7 +138,7 @@ func (a AuthController) Register(c *gin.Context) {
 // @Failure      401  {object}  dto.Response
 // @Failure      403  {object}  dto.Response
 // @Failure      500  {object}  dto.Response
-// @Router       /auth/logout [post]
+// @Router       /auth/logout [delete]
 func (a AuthController) Logout(c *gin.Context) {
 
 	token, _ := c.Get("token")

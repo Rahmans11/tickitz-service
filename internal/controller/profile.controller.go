@@ -266,3 +266,50 @@ func (p ProfileController) ChangePassword(c *gin.Context) {
 		Success: true,
 	})
 }
+
+// @Summary      Order History
+// @Description  Order History
+// @Tags         Profile
+// @Security	BearerAuth
+// @Produce      json
+// @Param        page	query	dto.PageQuery	true	"order page"
+// @Success      200  {object}  dto.Response
+// @Failure      400  {object}  dto.Response
+// @Failure      401  {object}  dto.Response
+// @Failure      403  {object}  dto.Response
+// @Failure      500  {object}  dto.Response
+// @Router       /profile/order-history/ [get]
+func (p ProfileController) OrderHistory(c *gin.Context) {
+	var query dto.PageQuery
+	if err := c.ShouldBindQuery(&query); err != nil {
+		log.Println(err.Error())
+		c.JSON(http.StatusInternalServerError, dto.Response{
+			Msg: "Internal server error",
+		})
+		return
+	}
+
+	token, _ := c.Get("token")
+	accessToken, _ := token.(pkg.JWTClaims)
+
+	data, e := p.profileService.OrderHistory(c, accessToken.Id, query)
+	if e != nil {
+		log.Println(e.Error())
+		c.JSON(http.StatusInternalServerError, dto.Response{
+			Msg:     "Internal Server Error",
+			Success: false,
+			Error:   "Internal Server Error",
+			Data:    []any{},
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.Response{
+		Msg:     "Ok",
+		Success: true,
+		Data:    []any{data},
+		Meta: dto.PaginationMeta{
+			Page: query.Page,
+		},
+	})
+}
